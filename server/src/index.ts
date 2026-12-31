@@ -44,21 +44,18 @@ app.get("/api/messages", requireAppToken, (req,res) => {
 });
 
 // Generic adapter webhook: signed normalized JSON from another authorized provider.
-app.post("/webhooks/provider", (req,res,next) => {
-  express.text({type:"application/json"})(req,res,() => {
-    const raw = typeof req.body === "string" ? req.body : JSON.stringify(req.body ?? {});
-    if (!validSignature(raw, req.header("x-webhook-signature"))) {
-      return res.status(401).json({error:"invalid signature"});
-    }
-    let payload: ProviderWebhookPayload;
-    try { payload = JSON.parse(raw) as ProviderWebhookPayload; }
-    catch { return res.status(400).json({error:"invalid json"}); }
-    if (!payload.id || !payload.number || !payload.text || !payload.receivedAt) {
-      return res.status(400).json({error:"missing required fields"});
-    }
-    addMessage({...payload, otp: extractOtp(payload.text)});
-    return res.status(202).json({accepted:true});
-  });
+app.post("/webhooks/provider", (req,res) => {
+  // Sign the compact JSON serialization of the parsed payload with WEBHOOK_SECRET.
+  const raw = JSON.stringify(req.body ?? {});
+  if (!validSignature(raw, req.header("x-webhook-signature"))) {
+    return res.status(401).json({error:"invalid signature"});
+  }
+  const payload = req.body as ProviderWebhookPayload;
+  if (!payload.id || !payload.number || !payload.text || !payload.receivedAt) {
+    return res.status(400).json({error:"missing required fields"});
+  }
+  addMessage({...payload, otp: extractOtp(payload.text)});
+  return res.status(202).json({accepted:true});
 });
 
 // Twilio adapter: configure your Twilio-owned/assigned number to POST to this URL.
